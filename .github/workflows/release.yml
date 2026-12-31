@@ -2,6 +2,10 @@ name: Publish APK
 
 on:
   push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/release.yml
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
 
@@ -11,9 +15,12 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.1.0' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
           persist-credentials: false
       - name: Verify APK checksum
         working-directory: dist
@@ -22,13 +29,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
               dist/mini-tiny-asr-keyboard.apk dist/mini-tiny-asr-keyboard.apk.sha256
-            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
+            gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false
           else
-            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-              --verify-tag --title "Mini TinyASR Keyboard $GITHUB_REF_NAME" \
+            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+              --verify-tag --title "Mini TinyASR Keyboard $RELEASE_TAG" \
               --notes "Android arm64 APK containing librime 1.10.0, Luna Pinyin, and offline TinyASR models. APK signature, SHA-256, and absence of INTERNET permission verified. K90 device testing is pending." \
               dist/mini-tiny-asr-keyboard.apk dist/mini-tiny-asr-keyboard.apk.sha256
           fi
