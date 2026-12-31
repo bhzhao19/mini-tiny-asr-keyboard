@@ -24,7 +24,7 @@ final class VoiceClient {
     interface Listener {
         void preview(String text);
         void result(String text);
-        void error(String message);
+        void error(int message);
     }
 
     private static final AtomicInteger NEXT_ID = new AtomicInteger();
@@ -72,7 +72,7 @@ final class VoiceClient {
             connection = pending;
             if (!context.bindService(new Intent(context, VoiceService.class), pending, Context.BIND_AUTO_CREATE)) {
                 connection = null;
-                fail(round, "无法连接语音服务");
+                fail(round, R.string.voice_cannot_connect);
             }
         }
     }
@@ -81,7 +81,7 @@ final class VoiceClient {
         if (connection != disconnected) return;
         Round round = active;
         unbind();
-        if (round != null) listener.error("语音服务已退出，请重试");
+        if (round != null) listener.error(R.string.voice_disconnected);
     }
 
     void stop() {
@@ -167,7 +167,7 @@ final class VoiceClient {
         } catch (RemoteException error) {
             main.post(() -> { if (active == round) lost(connection); });
         } catch (RuntimeException error) {
-            main.post(() -> fail(round, "无法录音，请检查麦克风权限"));
+            main.post(() -> fail(round, R.string.voice_cannot_record));
         } finally {
             if (recorder != null) recorder.release();
         }
@@ -185,15 +185,15 @@ final class VoiceClient {
                 listener.result(text);
                 break;
             case ERROR:
-                fail(active, text);
+                fail(active, reply.arg2);
                 break;
         }
         return true;
     }
 
-    private void fail(Round round, String text) {
+    private void fail(Round round, int message) {
         if (active != round) return;
         cancel();
-        listener.error(text);
+        listener.error(message);
     }
 }

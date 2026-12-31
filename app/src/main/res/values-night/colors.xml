@@ -1,0 +1,11 @@
+<resources>
+    <color name="keyboard_background">#1A1B26</color>
+    <color name="keyboard_key">#24283B</color>
+    <color name="keyboard_text">#C0CAF5</color>
+    <color name="keyboard_muted">#9AA5CE</color>
+    <color name="keyboard_accent">#33467C</color>
+    <color name="keyboard_control">#30364F</color>
+    <color name="keyboard_ripple">#7AA2F7</color>
+    <color name="keyboard_recording">#F7768E</color>
+    <color name="keyboard_recording_text">#1A1B26</color>
+</resources>

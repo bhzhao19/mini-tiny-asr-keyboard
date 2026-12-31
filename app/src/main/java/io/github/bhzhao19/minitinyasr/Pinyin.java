@@ -4,9 +4,12 @@ import android.content.Context;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 final class Pinyin {
     static final int BACKSPACE = 0xff08;
+    private static final Pattern SPLIT_FINAL = Pattern.compile("[a-z]*[iuvü](a(?:i|ng?|o)?|e(?:i|ng?)?|ou?)");
     private final long session;
 
     private Pinyin(long session) { this.session = session; }
@@ -24,6 +27,23 @@ final class Pinyin {
     }
 
     void key(int key) { nativeKey(session, key); }
+
+    void separate() {
+        String input = nativeInput(session);
+        if (input == null || input.isEmpty() || input.endsWith("'")) return;
+
+        // Split a joined final such as xian. Otherwise add the normal Rime delimiter at the caret.
+        String display = preedit();
+        int lastSyllable = Math.max(display.lastIndexOf(' '), display.lastIndexOf('\'')) + 1;
+        Matcher split = SPLIT_FINAL.matcher(display.substring(lastSyllable));
+        if (split.matches() && input.endsWith(split.group(1))) {
+            int boundary = input.length() - split.group(1).length();
+            nativeSetInput(session, input.substring(0, boundary) + "'" + input.substring(boundary));
+        } else {
+            key('\'');
+        }
+    }
+
     void select(int index) { nativeSelect(session, index); }
     String takeCommit() { return nativeCommit(session); }
     String preedit() {
@@ -36,6 +56,8 @@ final class Pinyin {
 
     private static native long nativeOpen(String shared, String user);
     private static native void nativeKey(long session, int key);
+    private static native String nativeInput(long session);
+    private static native void nativeSetInput(long session, String input);
     private static native void nativeSelect(long session, int index);
     private static native String nativeCommit(long session);
     private static native String nativePreedit(long session);

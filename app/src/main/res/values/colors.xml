@@ -1,0 +1,12 @@
+<resources>
+    <color name="launcher_icon_background">#101010</color>
+    <color name="keyboard_background">#E9EFF0</color>
+    <color name="keyboard_key">#F6F8F8</color>
+    <color name="keyboard_text">#142B34</color>
+    <color name="keyboard_muted">#435C65</color>
+    <color name="keyboard_accent">#CDE8DF</color>
+    <color name="keyboard_control">#D6E1E3</color>
+    <color name="keyboard_ripple">#62988A</color>
+    <color name="keyboard_recording">#962D37</color>
+    <color name="keyboard_recording_text">#FFFFFF</color>
+</resources>

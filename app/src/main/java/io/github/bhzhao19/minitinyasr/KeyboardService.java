@@ -2,22 +2,28 @@ package io.github.bhzhao19.minitinyasr;
 
 import android.Manifest;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.inputmethodservice.InputMethodService;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.InputType;
 import android.util.Log;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class KeyboardService extends InputMethodService implements VoiceClient.Listener {
     private static final int CANDIDATE_PAGE = 24;
+    private static final long SHIFT_DOUBLE_TAP_MS = 250;
+
+    enum Shift { OFF, NEXT_LETTER, LOCKED }
+
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService deployment = Executors.newSingleThreadExecutor();
     private KeyboardView keyboard;
@@ -28,9 +34,9 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
     private boolean destroyed;
 
     private boolean preferChinese = true;
-    private boolean preferUppercase;
     private boolean password;
-    private boolean passwordUppercase;
+    private Shift shift = Shift.OFF;
+    private long lastShiftTap = -1;
     private boolean symbols;
     private boolean expanded;
     private boolean editorVisible;
@@ -41,21 +47,22 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
 
     @Override public void onCreate() {
         super.onCreate();
-        preferChinese = getPreferences().getBoolean("chinese", true);
+        preferChinese = KeyboardPreferences.preferences(this).getBoolean("chinese", true);
         voice = new VoiceClient(this, this);
-    }
-
-    private SharedPreferences getPreferences() {
-        return getSharedPreferences("keyboard", MODE_PRIVATE);
     }
 
     @Override public boolean onEvaluateFullscreenMode() { return false; }
 
     @Override public View onCreateInputView() {
-        keyboard = new KeyboardView(this);
+        keyboard = new KeyboardView(this, this, keyboardIsDark(), KeyboardPreferences.locale(this), keyboardHeight());
         drawKeys();
         refreshCandidates();
         return keyboard;
+    }
+
+    @Override public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        refreshKeyboardAppearance();
     }
 
     @Override public void onStartInput(EditorInfo info, boolean restarting) {
@@ -67,12 +74,13 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
         super.onStartInputView(info, restarting);
         int type = info.inputType & InputType.TYPE_MASK_CLASS;
         password = isPassword(info.inputType);
-        passwordUppercase = false;
         symbols = isNumeric(type);
         editorVisible = true;
         preparePinyin();
-        drawKeys();
-        refreshCandidates();
+        if (!refreshKeyboardAppearance()) {
+            drawKeys();
+            refreshCandidates();
+        }
     }
 
     @Override public void onFinishInputView(boolean finishingInput) {
@@ -148,6 +156,7 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
 
     private void resetEditor() {
         editorVisible = false;
+        resetShift();
         voiceEditor = null;
         finalizing = false;
         voice.unbind();
@@ -161,15 +170,27 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
 
     void type(String text) {
         if (!editorVisible) return;
+        lastShiftTap = -1;
         endVoice();
-        if (!symbols && chinese() && text.length() == 1 &&
-                text.charAt(0) >= 'a' && text.charAt(0) <= 'z') {
+        char key = text.length() == 1 ? text.charAt(0) : 0;
+        boolean letter = !symbols && ((key >= 'a' && key <= 'z') || (key >= 'A' && key <= 'Z'));
+        if (letter) {
+            char lower = Character.toLowerCase(key);
+            if (!chinese()) {
+                commit(String.valueOf(shift == Shift.OFF ? lower : Character.toUpperCase(lower)));
+                if (shift == Shift.NEXT_LETTER) {
+                    resetShift();
+                    drawKeys();
+                }
+                return;
+            }
             if (deploying) return;
             if (pinyin != null) {
-                pinyin.key(text.charAt(0));
+                pinyin.key(lower);
                 applyPinyin();
                 return;
             }
+            text = String.valueOf(lower);
         }
         acceptPinyin();
         commit(text);
@@ -178,6 +199,7 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
 
     void space() {
         if (!editorVisible) return;
+        lastShiftTap = -1;
         endVoice();
         if (!acceptPinyin()) commit(" ");
         refreshCandidates();
@@ -185,6 +207,7 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
 
     void delete() {
         if (!editorVisible) return;
+        lastShiftTap = -1;
         endVoice();
         if (hasComposition()) {
             pinyin.key(Pinyin.BACKSPACE);
@@ -200,6 +223,7 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
 
     void enter() {
         if (!editorVisible) return;
+        lastShiftTap = -1;
         endVoice();
         if (!acceptPinyin() && !sendDefaultEditorAction(true)) sendKeyChar('\n');
         refreshCandidates();
@@ -207,26 +231,48 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
 
     void changeLanguage() {
         if (!editorVisible || password) return;
+        resetShift();
         endVoice();
         clearPinyin();
         preferChinese = !preferChinese;
-        getPreferences().edit().putBoolean("chinese", preferChinese).apply();
+        KeyboardPreferences.preferences(this).edit().putBoolean("chinese", preferChinese).apply();
         symbols = false;
         preparePinyin();
         drawKeys();
         refreshCandidates();
     }
 
-    void changeCase() {
-        if (!editorVisible || chinese()) return;
+    void tapShift() {
+        if (!editorVisible || chinese() || symbols) return;
         endVoice();
-        if (password) passwordUppercase = !passwordUppercase;
-        else preferUppercase = !preferUppercase;
+        long now = SystemClock.uptimeMillis();
+        if (shift == Shift.OFF) {
+            shift = Shift.NEXT_LETTER;
+            lastShiftTap = now;
+        } else {
+            boolean doubleTap = shift == Shift.NEXT_LETTER && lastShiftTap >= 0 &&
+                    now - lastShiftTap <= SHIFT_DOUBLE_TAP_MS;
+            shift = doubleTap ? Shift.LOCKED : Shift.OFF;
+            lastShiftTap = -1;
+        }
         drawKeys();
+    }
+
+    void separatePinyin() {
+        if (!editorVisible || symbols || !hasComposition()) return;
+        endVoice();
+        pinyin.separate();
+        applyPinyin();
+    }
+
+    private void resetShift() {
+        shift = Shift.OFF;
+        lastShiftTap = -1;
     }
 
     void toggleSymbols() {
         if (!editorVisible) return;
+        lastShiftTap = -1;
         endVoice();
         acceptPinyin();
         symbols = !symbols;
@@ -235,8 +281,32 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
     }
 
     private void drawKeys() {
-        if (keyboard != null) keyboard.showKeys(chinese(), password,
-                password ? passwordUppercase : preferUppercase, symbols);
+        if (keyboard != null) keyboard.showKeys(chinese(), password, shift, symbols);
+    }
+
+    private boolean keyboardIsDark() {
+        return KeyboardTheme.selected(this).isDark(this);
+    }
+
+    private int keyboardHeight() {
+        return KeyboardPreferences.heightPixels(KeyboardPreferences.screenHeight(this), KeyboardPreferences.height(this));
+    }
+
+    private boolean refreshKeyboardAppearance() {
+        if (keyboard == null) return false;
+        Locale locale = KeyboardPreferences.locale(this);
+        if (keyboard.matchesAppearance(keyboardIsDark(), locale, keyboardHeight())) return false;
+        String caption = voiceEditor == null ? null : keyboard.voiceText();
+        setInputView(onCreateInputView());
+        if (caption != null) keyboard.showVoice(caption, finalizing, chinese());
+        return true;
+    }
+
+    void openSettings() {
+        if (!editorVisible) return;
+        lastShiftTap = -1;
+        endVoice();
+        startActivity(new Intent(this, SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
     private boolean hasComposition() {
@@ -280,12 +350,12 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
         if (composition.isEmpty()) expanded = false;
         String status = "";
         if (chinese() && composition.isEmpty()) {
-            if (deploying) status = "正在部署拼音词库…";
-            if (rimeFailed) status = "拼音词库不可用";
+            if (deploying) status = keyboard.text(R.string.pinyin_loading);
+            if (rimeFailed) status = keyboard.text(R.string.pinyin_unavailable);
         }
         candidateCount = 0;
         moreCandidates = !composition.isEmpty();
-        keyboard.showCandidates(password, chinese(), composition, status, expanded);
+        keyboard.showCandidates(password, composition, status, expanded);
         loadCandidates();
     }
 
@@ -298,18 +368,24 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
         moreCandidates = received == CANDIDATE_PAGE;
         candidateCount += received;
         keyboard.appendCandidates(page, received, moreCandidates);
+        if (expanded && candidateCount == 0) {
+            expanded = false;
+            keyboard.setExpanded(false);
+        }
     }
 
     void microphone() {
         if (!editorVisible || password || finalizing) return;
+        lastShiftTap = -1;
         if (voiceEditor != null) {
             finalizing = true;
-            keyboard.showVoice(keyboard.voiceText(), true);
+            keyboard.showVoice(keyboard.voiceText(), true, chinese());
             voice.stop();
             return;
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            startActivity(new Intent(this, SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            startActivity(new Intent(this, MicrophonePermissionActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
             return;
         }
         InputConnection editor = getCurrentInputConnection();
@@ -317,11 +393,14 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
         acceptPinyin();
         clearPinyin();
         voiceEditor = editor;
-        keyboard.showVoice("", false);
+        keyboard.showVoice("", false, chinese());
         voice.start(chinese() ? "zh" : "en");
     }
 
-    void cancelMicrophone() { endVoice(); }
+    void cancelMicrophone() {
+        lastShiftTap = -1;
+        endVoice();
+    }
 
     private void endVoice() {
         if (voiceEditor == null) return;
@@ -332,7 +411,7 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
     }
 
     @Override public void preview(String text) {
-        if (editorVisible && voiceEditor != null) keyboard.showVoice(text, finalizing);
+        if (editorVisible && voiceEditor != null) keyboard.showVoice(text, finalizing, chinese());
     }
 
     @Override public void result(String text) {
@@ -342,20 +421,20 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
         finalizing = false;
         if (editorVisible && isInputViewShown() && !password && editor == getCurrentInputConnection()) {
             if (!text.isEmpty()) editor.commitText(text, 1);
-            else showMessage("未识别到语音");
+            else showMessage(R.string.voice_no_speech);
         }
         refreshCandidates();
     }
 
-    @Override public void error(String text) {
+    @Override public void error(int message) {
         if (voiceEditor == null) return;
         voiceEditor = null;
         finalizing = false;
         refreshCandidates();
-        if (editorVisible) showMessage(text);
+        if (editorVisible) showMessage(message);
     }
 
-    private void showMessage(String text) {
-        android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_SHORT).show();
+    private void showMessage(int message) {
+        android.widget.Toast.makeText(this, keyboard.text(message), android.widget.Toast.LENGTH_SHORT).show();
     }
 }

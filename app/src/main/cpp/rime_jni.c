@@ -66,6 +66,22 @@ Java_io_github_bhzhao19_minitinyasr_Pinyin_nativeKey(JNIEnv *env, jclass cls, jl
     rime->process_key((RimeSessionId) session, key, 0);
 }
 
+JNIEXPORT jstring JNICALL
+Java_io_github_bhzhao19_minitinyasr_Pinyin_nativeInput(JNIEnv *env, jclass cls, jlong session) {
+    (void) cls;
+    return utf8_string(env, rime->get_input((RimeSessionId) session));
+}
+
+JNIEXPORT void JNICALL
+Java_io_github_bhzhao19_minitinyasr_Pinyin_nativeSetInput(JNIEnv *env, jclass cls, jlong session,
+                                                        jstring input) {
+    (void) cls;
+    const char *raw = (*env)->GetStringUTFChars(env, input, NULL);
+    if (!raw) return;
+    rime->set_input((RimeSessionId) session, raw);
+    (*env)->ReleaseStringUTFChars(env, input, raw);
+}
+
 JNIEXPORT void JNICALL
 Java_io_github_bhzhao19_minitinyasr_Pinyin_nativeSelect(JNIEnv *env, jclass cls, jlong session, jint index) {
     (void) env;

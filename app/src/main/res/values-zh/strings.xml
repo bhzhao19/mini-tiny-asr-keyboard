@@ -1,0 +1,37 @@
+<resources>
+    <string name="languages">中文 / English</string>
+    <string name="settings_language">界面语言</string>
+    <string name="settings_theme">主题</string>
+    <string name="theme_light">明亮</string>
+    <string name="theme_dark">黑暗</string>
+    <string name="theme_system">跟随系统</string>
+    <string name="open_settings">打开设置</string>
+    <string name="expand_candidates">展开候选</string>
+    <string name="collapse_candidates">收起候选</string>
+    <string name="pinyin_separator">拼音分词</string>
+    <string name="pinyin_loading">正在部署拼音词库…</string>
+    <string name="pinyin_unavailable">拼音词库不可用</string>
+    <string name="shift_off">大写，双击锁定</string>
+    <string name="shift_cancel">取消单次大写</string>
+    <string name="caps_lock_off">关闭大写锁定</string>
+    <string name="backspace">退格</string>
+    <string name="return_to_letters">返回字母</string>
+    <string name="numbers_and_symbols">数字和符号</string>
+    <string name="switch_input_language">切换中英文</string>
+    <string name="space">空格</string>
+    <string name="enter">回车</string>
+    <string name="voice_start">开始语音输入</string>
+    <string name="voice_cancel">取消语音输入</string>
+    <string name="voice_stop">结束录音</string>
+    <string name="voice_listening">正在听…</string>
+    <string name="voice_finalizing">正在生成定稿…</string>
+    <string name="voice_no_speech">未识别到语音</string>
+    <string name="voice_cannot_connect">无法连接语音服务</string>
+    <string name="voice_disconnected">语音服务已退出，请重试</string>
+    <string name="voice_cannot_record">无法录音，请检查麦克风权限</string>
+    <string name="voice_backlog">语音处理速度不足，请重试</string>
+    <string name="voice_failed">语音识别失败，请重试</string>
+    <string name="microphone_permission_settings">请在系统应用权限中允许麦克风</string>
+    <string name="height_summary">键盘高度 · %1$d%%</string>
+    <string name="height_done">完成</string>
+</resources>

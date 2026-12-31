@@ -1,10 +1,13 @@
 package io.github.bhzhao19.minitinyasr;
 
+import android.content.Context;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.text.TextUtils;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -18,19 +21,28 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 final class KeyboardView extends LinearLayout {
-    private static final int PAPER = 0xffe9eff0;
-    private static final int WHITE = 0xfffffdf9;
-    private static final int INK = 0xff142b34;
-    private static final int MUTED = 0xff435c65;
-    private static final int ACCENT = 0xff00564c;
-    private static final int PALE = 0xffcde8df;
-    private static final int CONTROL = 0xffd6e1e3;
-    private static final int DANGER = 0xff962d37;
-    private static final int ROW_HEIGHT = 49;
+    private static final int TOOLBAR_HEIGHT_DP = 56;
+    private static final int KEY_ROWS = 4;
 
     private final KeyboardService actions;
+    private final boolean dark;
+    private final Locale locale;
+    private int height;
+    private int keyRowHeight;
+    private final Context chineseVoice;
+    private final Context englishVoice;
+    private final int backgroundColor;
+    private final int keyColor;
+    private final int textColor;
+    private final int mutedColor;
+    private final int accentColor;
+    private final int controlColor;
+    private final int rippleColor;
+    private final int recordingColor;
+    private final int recordingTextColor;
     private final LinearLayout toolbar;
     private final LinearLayout keys;
     private final LinearLayout strip;
@@ -47,24 +59,45 @@ final class KeyboardView extends LinearLayout {
     private boolean more;
     private String transcript = "";
 
-    KeyboardView(KeyboardService actions) {
-        super(actions);
+    KeyboardView(Context context, KeyboardService actions, boolean dark, Locale locale, int height) {
+        super(KeyboardPreferences.localized(context, locale));
         this.actions = actions;
+        this.dark = dark;
+        this.locale = locale;
+        this.height = height;
+        chineseVoice = KeyboardPreferences.localized(context, KeyboardPreferences.CHINESE);
+        englishVoice = KeyboardPreferences.localized(context, KeyboardPreferences.ENGLISH);
+        Configuration nightMode = new Configuration();
+        nightMode.uiMode = dark ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO;
+        Context colors = context.createConfigurationContext(nightMode);
+        backgroundColor = colors.getColor(R.color.keyboard_background);
+        keyColor = colors.getColor(R.color.keyboard_key);
+        textColor = colors.getColor(R.color.keyboard_text);
+        mutedColor = colors.getColor(R.color.keyboard_muted);
+        accentColor = colors.getColor(R.color.keyboard_accent);
+        controlColor = colors.getColor(R.color.keyboard_control);
+        rippleColor = colors.getColor(R.color.keyboard_ripple);
+        recordingColor = colors.getColor(R.color.keyboard_recording);
+        recordingTextColor = colors.getColor(R.color.keyboard_recording_text);
         setOrientation(VERTICAL);
         setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        setBackgroundColor(PAPER);
+        setBackgroundColor(backgroundColor);
         setPadding(dp(4), dp(3), dp(4), dp(5));
+        int toolbarHeight = dp(TOOLBAR_HEIGHT_DP);
+        int bodyHeight = bodyHeight(height);
+        keyRowHeight = bodyHeight / KEY_ROWS;
 
         toolbar = row();
-        LinearLayout center = new LinearLayout(actions);
+        tool("⚙\uFE0E", text(R.string.open_settings), KeyboardService::openSettings);
+        LinearLayout center = new LinearLayout(getContext());
         center.setOrientation(VERTICAL);
         center.setGravity(Gravity.CENTER_VERTICAL);
-        preedit = label("", 13, MUTED);
+        preedit = label("", 13, mutedColor);
         preedit.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         preedit.setPadding(dp(8), 0, dp(4), 0);
         center.addView(preedit, new LayoutParams(-1, dp(20)));
 
-        scroller = new HorizontalScrollView(actions);
+        scroller = new HorizontalScrollView(getContext());
         scroller.setFillViewport(true);
         scroller.setHorizontalScrollBarEnabled(false);
         strip = row();
@@ -74,23 +107,23 @@ final class KeyboardView extends LinearLayout {
             if (!expanded && x + scroller.getWidth() >= strip.getWidth() - dp(88)) requestMore();
         });
 
-        caption = label("", 16, INK);
+        caption = label("", 16, textColor);
         caption.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         caption.setPadding(dp(8), 0, dp(4), 0);
         caption.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
         center.addView(caption, new LayoutParams(-1, dp(48)));
         toolbar.addView(center, new LayoutParams(0, -1, 1));
 
-        expand = tool("⌄", "展开候选", actions::toggleCandidates);
-        microphone = tool("🎙", "开始语音输入", actions::microphone);
-        cancel = tool("×", "取消语音输入", actions::cancelMicrophone);
-        addView(toolbar, new LayoutParams(-1, dp(56)));
+        expand = tool("⌄", text(R.string.expand_candidates), KeyboardService::toggleCandidates);
+        microphone = tool("🎙", text(R.string.voice_start), KeyboardService::microphone);
+        cancel = tool("×", text(R.string.voice_cancel), KeyboardService::cancelMicrophone);
+        addView(toolbar, new LayoutParams(-1, toolbarHeight));
 
-        keys = new LinearLayout(actions);
+        keys = new LinearLayout(getContext());
         keys.setOrientation(VERTICAL);
-        addView(keys, new LayoutParams(-1, dp(ROW_HEIGHT * 4)));
+        addView(keys, new LayoutParams(-1, bodyHeight));
 
-        grid = new GridView(actions);
+        grid = new GridView(getContext());
         grid.setNumColumns(3);
         grid.setHorizontalSpacing(dp(3));
         grid.setVerticalSpacing(dp(2));
@@ -100,14 +133,14 @@ final class KeyboardView extends LinearLayout {
             @Override public String getItem(int position) { return candidates.get(position); }
             @Override public long getItemId(int position) { return position; }
             @Override public View getView(int position, View reusable, ViewGroup parent) {
-                TextView cell = reusable instanceof TextView ? (TextView) reusable : label("", 17, INK);
-                cell.setLayoutParams(new AbsListView.LayoutParams(-1, dp(43)));
+                TextView cell = reusable instanceof TextView ? (TextView) reusable : label("", 17, textColor);
+                cell.setLayoutParams(new AbsListView.LayoutParams(-1, Math.max(1, keyRowHeight - dp(2))));
                 cell.setText(getItem(position));
                 return cell;
             }
         };
         grid.setAdapter(gridAdapter);
-        grid.setOnItemClickListener((parent, view, position, id) -> actions.chooseCandidate(position));
+        if (actions != null) grid.setOnItemClickListener((parent, view, position, id) -> actions.chooseCandidate(position));
         grid.setOnScrollListener(new AbsListView.OnScrollListener() {
             @Override public void onScrollStateChanged(AbsListView view, int state) {}
             @Override public void onScroll(AbsListView view, int first, int visible, int total) {
@@ -115,36 +148,82 @@ final class KeyboardView extends LinearLayout {
             }
         });
         grid.setVisibility(GONE);
-        addView(grid, new LayoutParams(-1, dp(ROW_HEIGHT * 4)));
+        addView(grid, new LayoutParams(-1, bodyHeight));
     }
 
-    void showKeys(boolean chinese, boolean password, boolean uppercase, boolean symbols) {
+    private int bodyHeight(int totalHeight) {
+        return Math.max(KEY_ROWS, totalHeight - dp(TOOLBAR_HEIGHT_DP) - getPaddingTop() - getPaddingBottom());
+    }
+
+    void resize(int totalHeight) {
+        if (height == totalHeight) return;
+        height = totalHeight;
+        int bodyHeight = bodyHeight(totalHeight);
+        int previousMargin = keyVerticalMargin();
+        keyRowHeight = bodyHeight / KEY_ROWS;
+        keys.setLayoutParams(new LayoutParams(-1, bodyHeight));
+        grid.setLayoutParams(new LayoutParams(-1, bodyHeight));
+        gridAdapter.notifyDataSetChanged();
+
+        int margin = keyVerticalMargin();
+        if (margin == previousMargin) return;
+        for (int i = 0; i < keys.getChildCount(); i++) {
+            LinearLayout row = (LinearLayout) keys.getChildAt(i);
+            for (int j = 0; j < row.getChildCount(); j++) {
+                View key = row.getChildAt(j);
+                if (!(key instanceof TextView)) continue;
+                LayoutParams params = (LayoutParams) key.getLayoutParams();
+                params.topMargin = margin;
+                params.bottomMargin = margin;
+                key.setLayoutParams(params);
+            }
+        }
+    }
+
+    private int keyVerticalMargin() { return Math.min(dp(2), keyRowHeight / 8); }
+
+    boolean matchesAppearance(boolean dark, Locale locale, int height) {
+        return this.dark == dark && this.locale.equals(locale) && this.height == height;
+    }
+
+    String text(int resource) { return getContext().getString(resource); }
+
+    void showKeys(boolean chinese, boolean password, KeyboardService.Shift shift, boolean symbols) {
         keys.removeAllViews();
         if (symbols) {
             addCharacters("1234567890", false, 0);
             addCharacters("@#$%&-+()", false, 0.5f);
             addCharacters("!?/:'\";*", false, 0.5f, true);
         } else {
+            boolean uppercase = !chinese && shift != KeyboardService.Shift.OFF;
             addCharacters("qwertyuiop", uppercase, 0);
             addCharacters("asdfghjkl", uppercase, 0.5f);
-            addCharacters("zxcvbnm", uppercase, 0.8f, true);
+            LinearLayout bottomLetters = row();
+            if (chinese) {
+                addKey(bottomLetters, "'", text(R.string.pinyin_separator), 1.5f, controlColor, KeyboardService::separatePinyin);
+            } else {
+                boolean locked = shift == KeyboardService.Shift.LOCKED;
+                String description = text(locked ? R.string.caps_lock_off :
+                        uppercase ? R.string.shift_cancel : R.string.shift_off);
+                addKey(bottomLetters, locked ? "⇪" : "⇧", description, 1.5f,
+                        uppercase ? accentColor : controlColor, KeyboardService::tapShift);
+            }
+            addCharacters(bottomLetters, "zxcvbnm", uppercase);
+            addKey(bottomLetters, "⌫", text(R.string.backspace), 1.5f, controlColor, KeyboardService::delete);
+            keys.addView(bottomLetters, new LayoutParams(-1, 0, 1));
         }
 
         LinearLayout controls = row();
-        addKey(controls, symbols ? "ABC" : "?123", symbols ? "返回字母" : "数字和符号",
-                1.45f, CONTROL, actions::toggleSymbols);
-        if (!password) addKey(controls, chinese ? "中" : "EN", "切换中英文", 1.2f, PALE, actions::changeLanguage);
-        if (!chinese && !symbols) {
-            addKey(controls, uppercase ? "abc" : "ABC", uppercase ? "切换到小写" : "切换到大写",
-                    1.3f, CONTROL, actions::changeCase);
-        }
+        addKey(controls, symbols ? "ABC" : "?123", symbols ? text(R.string.return_to_letters) : text(R.string.numbers_and_symbols),
+                1.45f, controlColor, KeyboardService::toggleSymbols);
+        if (!password) addKey(controls, chinese ? "中" : "EN", text(R.string.switch_input_language), 1.2f, accentColor, KeyboardService::changeLanguage);
         String comma = chinese && !symbols ? "，" : ",";
         String period = chinese && !symbols ? "。" : ".";
-        addKey(controls, comma, null, 0.85f, WHITE, () -> actions.type(comma));
-        addKey(controls, chinese ? "空格" : "Space", "空格", 3.4f, WHITE, actions::space);
-        addKey(controls, period, null, 0.85f, WHITE, () -> actions.type(period));
-        addKey(controls, "↵", "回车", 1.38f, PALE, actions::enter);
-        keys.addView(controls, new LayoutParams(-1, dp(ROW_HEIGHT)));
+        addKey(controls, comma, null, 0.85f, keyColor, service -> service.type(comma));
+        addKey(controls, text(R.string.space), text(R.string.space), 3.4f, keyColor, KeyboardService::space);
+        addKey(controls, period, null, 0.85f, keyColor, service -> service.type(period));
+        addKey(controls, "↵", text(R.string.enter), 1.38f, accentColor, KeyboardService::enter);
+        keys.addView(controls, new LayoutParams(-1, 0, 1));
     }
 
     private void addCharacters(String characters, boolean uppercase, float inset) {
@@ -153,18 +232,22 @@ final class KeyboardView extends LinearLayout {
 
     private void addCharacters(String characters, boolean uppercase, float inset, boolean delete) {
         LinearLayout line = row();
-        if (inset > 0) line.addView(new View(actions), new LayoutParams(0, 1, inset));
+        if (inset > 0) line.addView(new View(getContext()), new LayoutParams(0, 1, inset));
+        addCharacters(line, characters, uppercase);
+        if (delete) addKey(line, "⌫", text(R.string.backspace), 1.5f, controlColor, KeyboardService::delete);
+        else if (inset > 0) line.addView(new View(getContext()), new LayoutParams(0, 1, inset));
+        keys.addView(line, new LayoutParams(-1, 0, 1));
+    }
+
+    private void addCharacters(LinearLayout line, String characters, boolean uppercase) {
         for (int i = 0; i < characters.length(); i++) {
             String letter = characters.substring(i, i + 1);
             String value = uppercase ? letter.toUpperCase(Locale.ROOT) : letter;
-            addKey(line, value, null, 1, WHITE, () -> actions.type(value));
+            addKey(line, value, null, 1, keyColor, service -> service.type(letter));
         }
-        if (delete) addKey(line, "⌫", "退格", 1.5f, CONTROL, actions::delete);
-        else if (inset > 0) line.addView(new View(actions), new LayoutParams(0, 1, inset));
-        keys.addView(line, new LayoutParams(-1, dp(ROW_HEIGHT)));
     }
 
-    void showCandidates(boolean password, boolean chinese, String pinyin, String status, boolean open) {
+    void showCandidates(boolean password, String pinyin, String status, boolean open) {
         more = false;
         candidates.clear();
         gridAdapter.notifyDataSetChanged();
@@ -173,18 +256,16 @@ final class KeyboardView extends LinearLayout {
         grid.setSelection(0);
         preedit.setText(pinyin.isEmpty() ? status : pinyin);
         preedit.setVisibility(pinyin.isEmpty() && status.isEmpty() ? GONE : VISIBLE);
-        scroller.setVisibility(chinese ? VISIBLE : GONE);
+        scroller.setVisibility(VISIBLE);
         caption.setVisibility(GONE);
-        expand.setVisibility(chinese ? VISIBLE : GONE);
-        expand.setEnabled(false);
+        expand.setVisibility(GONE);
         cancel.setVisibility(GONE);
-        toolbar.setVisibility(password ? GONE : VISIBLE);
         microphone.setVisibility(password ? GONE : VISIBLE);
         microphone.setEnabled(true);
         microphone.setText("🎙");
-        microphone.setTextColor(INK);
-        microphone.setContentDescription("开始语音输入");
-        microphone.setBackground(surface(ACCENT, PALE));
+        microphone.setTextColor(textColor);
+        microphone.setContentDescription(text(R.string.voice_start));
+        microphone.setBackground(surface(rippleColor, accentColor));
         setExpanded(open);
     }
 
@@ -194,14 +275,15 @@ final class KeyboardView extends LinearLayout {
             int index = first + i;
             String value = page[i];
             candidates.add(value);
-            TextView word = label(value, 17, INK);
+            TextView word = label(value, 17, textColor);
             word.setPadding(dp(11), 0, dp(11), 0);
-            word.setBackground(surface(PALE, PAPER));
-            word.setOnClickListener(view -> actions.chooseCandidate(index));
+            word.setBackground(surface(rippleColor, backgroundColor));
+            if (actions != null) word.setOnClickListener(view -> actions.chooseCandidate(index));
             strip.addView(word, new LayoutParams(-2, -1));
         }
         more = hasMore;
-        expand.setEnabled(!candidates.isEmpty());
+        boolean hasCandidates = !candidates.isEmpty();
+        expand.setVisibility(hasCandidates ? VISIBLE : GONE);
         gridAdapter.notifyDataSetChanged();
     }
 
@@ -210,62 +292,67 @@ final class KeyboardView extends LinearLayout {
         keys.setVisibility(open ? GONE : VISIBLE);
         grid.setVisibility(open ? VISIBLE : GONE);
         expand.setText(open ? "⌃" : "⌄");
-        expand.setContentDescription(open ? "收起候选" : "展开候选");
+        expand.setContentDescription(open ? text(R.string.collapse_candidates) : text(R.string.expand_candidates));
         if (open) requestMore();
     }
 
-    void showVoice(String text, boolean finalizing) {
+    void showVoice(String text, boolean finalizing, boolean chinese) {
         transcript = text;
         setExpanded(false);
         preedit.setVisibility(GONE);
         scroller.setVisibility(GONE);
         expand.setVisibility(GONE);
         caption.setVisibility(VISIBLE);
-        caption.setText(text.isEmpty() ? finalizing ? "正在生成定稿…" : "正在听…" : text);
+        Context voice = chinese ? chineseVoice : englishVoice;
+        int status = finalizing ? R.string.voice_finalizing : R.string.voice_listening;
+        caption.setText(text.isEmpty() ? voice.getString(status) : text);
         cancel.setVisibility(VISIBLE);
         microphone.setText("■");
-        microphone.setContentDescription(finalizing ? "正在生成定稿" : "结束录音");
+        microphone.setContentDescription(text(finalizing ? R.string.voice_finalizing : R.string.voice_stop));
         microphone.setEnabled(!finalizing);
-        microphone.setBackground(surface(WHITE, DANGER));
-        microphone.setTextColor(WHITE);
+        microphone.setBackground(surface(recordingTextColor, recordingColor));
+        microphone.setTextColor(recordingTextColor);
     }
 
     String voiceText() { return transcript; }
 
     private void requestMore() {
-        if (more) post(() -> { if (more) actions.loadCandidates(); });
+        if (more && actions != null) post(() -> { if (more) actions.loadCandidates(); });
     }
 
-    private TextView tool(String text, String description, Runnable action) {
-        TextView button = label(text, 19, INK);
+    private TextView tool(String text, String description, Consumer<KeyboardService> action) {
+        TextView button = label(text, 19, textColor);
         LayoutParams params = new LayoutParams(dp(45), dp(44));
         params.setMargins(dp(2), 0, dp(2), 0);
         button.setContentDescription(description);
-        button.setBackground(surface(PALE, CONTROL));
-        button.setOnClickListener(view -> action.run());
+        button.setBackground(surface(rippleColor, controlColor));
+        if (actions != null) button.setOnClickListener(view -> action.accept(actions));
         toolbar.addView(button, params);
         return button;
     }
 
     private void addKey(LinearLayout row, String text, String description,
-                        float weight, int color, Runnable action) {
-        TextView key = label(text, text.length() > 1 ? 14 : 20, INK);
+                        float weight, int color, Consumer<KeyboardService> action) {
+        int size = text.length() > 1 ? 14 : 20;
+        TextView key = label(text, size, textColor);
+        key.setAutoSizeTextTypeUniformWithConfiguration(8, size, 1, TypedValue.COMPLEX_UNIT_SP);
         if (description != null) key.setContentDescription(description);
-        key.setBackground(surface(PALE, color));
-        key.setOnClickListener(view -> action.run());
+        key.setBackground(surface(rippleColor, color));
+        if (actions != null) key.setOnClickListener(view -> action.accept(actions));
         LayoutParams cell = new LayoutParams(0, -1, weight);
-        cell.setMargins(dp(2), dp(2), dp(2), dp(2));
+        int verticalMargin = keyVerticalMargin();
+        cell.setMargins(dp(2), verticalMargin, dp(2), verticalMargin);
         row.addView(key, cell);
     }
 
     private LinearLayout row() {
-        LinearLayout row = new LinearLayout(actions);
+        LinearLayout row = new LinearLayout(getContext());
         row.setGravity(Gravity.CENTER_VERTICAL);
         return row;
     }
 
     private TextView label(String text, int size, int color) {
-        TextView label = new TextView(actions);
+        TextView label = new TextView(getContext());
         label.setGravity(Gravity.CENTER);
         label.setTextColor(color);
         label.setTextSize(size);

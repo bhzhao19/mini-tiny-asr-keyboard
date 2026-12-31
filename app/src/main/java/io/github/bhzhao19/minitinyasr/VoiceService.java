@@ -86,7 +86,7 @@ public final class VoiceService extends Service {
                 float[] audio = message.getData().getFloatArray("audio");
                 if (audio != null && audio.length > 0 &&
                         (round.queue.remainingCapacity() <= 1 || !round.queue.offer(audio))) {
-                    deliver(round, ERROR, "语音处理速度不足，请重试");
+                    deliverError(round, R.string.voice_backlog);
                 }
                 break;
             case STOP:
@@ -128,19 +128,27 @@ public final class VoiceService extends Service {
             }
         } catch (Exception | LinkageError error) {
             Log.w("MiniTinyASR", "Voice inference failed", error);
-            main.post(() -> deliver(round, ERROR, "语音识别失败，请重试"));
+            main.post(() -> deliverError(round, R.string.voice_failed));
         } finally {
             if (session != 0) engine.release(session);
         }
     }
 
     private void deliver(Round round, int kind, String text) {
-        if (active != round) return;
-        if (kind != PREVIEW) cancel();
         Message message = Message.obtain(null, kind, round.id, 0);
         Bundle data = new Bundle();
         data.putString("text", text);
         message.setData(data);
+        deliver(round, message);
+    }
+
+    private void deliverError(Round round, int error) {
+        deliver(round, Message.obtain(null, ERROR, round.id, error));
+    }
+
+    private void deliver(Round round, Message message) {
+        if (active != round) return;
+        if (message.what != PREVIEW) cancel();
         try {
             round.reply.send(message);
         } catch (RemoteException error) {
