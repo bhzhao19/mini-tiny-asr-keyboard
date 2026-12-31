@@ -36,4 +36,5 @@
     <string name="height_value">%1$d%%</string>
     <string name="height_summary">键盘高度 · %1$d%%</string>
     <string name="height_done">完成</string>
+    <string name="hide_keyboard">收起键盘</string>
 </resources>

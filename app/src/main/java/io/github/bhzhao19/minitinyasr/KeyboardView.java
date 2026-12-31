@@ -7,15 +7,19 @@ import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AbsListView;
 import android.widget.BaseAdapter;
 import android.widget.GridView;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -52,8 +56,20 @@ final class KeyboardView extends LinearLayout {
     private final TextView caption;
     private final HorizontalScrollView captionScroller;
     private final TextView expand;
-    private final TextView microphone;
+    private final ImageView microphone;
     private final TextView cancel;
+    private float deleteDownX;
+    private boolean deleteRepeated;
+    private boolean deleteSwipeHandled;
+    private final Handler deleteHandler = new Handler(Looper.getMainLooper());
+    private final Runnable deleteRepeat = new Runnable() {
+        @Override public void run() {
+            if (actions == null || deleteSwipeHandled) return;
+            actions.delete();
+            deleteRepeated = true;
+            deleteHandler.postDelayed(this, 70);
+        }
+    };
     private final GridView grid;
     private final List<String> candidates = new ArrayList<>();
     private final BaseAdapter gridAdapter;
@@ -122,8 +138,11 @@ final class KeyboardView extends LinearLayout {
 
         expand = tool("⌄", text(R.string.expand_candidates), KeyboardService::toggleCandidates);
         expand.setBackground(null);
-        microphone = tool("🎙", text(R.string.voice_start), KeyboardService::microphone);
+        microphone = imageTool(R.drawable.ic_voice_mic, textColor, accentColor,
+                text(R.string.voice_start), KeyboardService::microphone);
         cancel = tool("×", text(R.string.voice_cancel), KeyboardService::cancelMicrophone);
+        imageTool(R.drawable.ic_keyboard_hide, textColor, 0,
+                text(R.string.hide_keyboard), KeyboardService::hideKeyboard);
         addView(toolbar, new LayoutParams(-1, toolbarHeight));
 
         keys = new LinearLayout(getContext());
@@ -198,6 +217,7 @@ final class KeyboardView extends LinearLayout {
     String text(int resource) { return getContext().getString(resource); }
 
     void showKeys(boolean chinese, boolean password, KeyboardService.Shift shift, boolean symbols) {
+        deleteHandler.removeCallbacks(deleteRepeat);
         keys.removeAllViews();
         if (symbols) {
             addCharacters("1234567890", false, 0);
@@ -221,7 +241,8 @@ final class KeyboardView extends LinearLayout {
                 }
             }
             addCharacters(bottomLetters, "zxcvbnm", uppercase);
-            addKey(bottomLetters, "⌫", text(R.string.backspace), 1.5f, controlColor, KeyboardService::delete);
+            TextView deleteKey = addKey(bottomLetters, "⌫", text(R.string.backspace), 1.5f, controlColor, KeyboardService::delete);
+            setupDeleteKey(deleteKey);
             keys.addView(bottomLetters, new LayoutParams(-1, 0, 1));
         }
 
@@ -250,7 +271,7 @@ final class KeyboardView extends LinearLayout {
         LinearLayout line = row();
         if (inset > 0) line.addView(new View(getContext()), new LayoutParams(0, 1, inset));
         addCharacters(line, characters, uppercase);
-        if (delete) addKey(line, "⌫", text(R.string.backspace), 1.5f, controlColor, KeyboardService::delete);
+        if (delete) setupDeleteKey(addKey(line, "⌫", text(R.string.backspace), 1.5f, controlColor, KeyboardService::delete));
         else if (inset > 0) line.addView(new View(getContext()), new LayoutParams(0, 1, inset));
         keys.addView(line, new LayoutParams(-1, 0, 1));
     }
@@ -279,8 +300,8 @@ final class KeyboardView extends LinearLayout {
         cancel.setVisibility(GONE);
         microphone.setVisibility(password ? GONE : VISIBLE);
         microphone.setEnabled(true);
-        microphone.setText("🎙");
-        microphone.setTextColor(textColor);
+        microphone.setImageResource(R.drawable.ic_voice_mic);
+        microphone.setColorFilter(textColor);
         microphone.setContentDescription(text(R.string.voice_start));
         microphone.setBackground(surface(rippleColor, accentColor));
         setExpanded(open);
@@ -324,11 +345,11 @@ final class KeyboardView extends LinearLayout {
         caption.setText(text.isEmpty() ? voice.getString(status) : text);
         scrollCaptionToEnd();
         cancel.setVisibility(VISIBLE);
-        microphone.setText("■");
+        microphone.setImageResource(R.drawable.ic_voice_stop);
+        microphone.setColorFilter(recordingTextColor);
         microphone.setContentDescription(text(finalizing ? R.string.voice_finalizing : R.string.voice_stop));
         microphone.setEnabled(!finalizing);
         microphone.setBackground(surface(recordingTextColor, recordingColor));
-        microphone.setTextColor(recordingTextColor);
     }
 
     String voiceText() { return transcript; }
@@ -344,6 +365,51 @@ final class KeyboardView extends LinearLayout {
 
     private void requestMore() {
         if (more && actions != null) post(() -> { if (more) actions.loadCandidates(); });
+    }
+
+    private ImageView imageTool(int drawable, int tint, int baseColor, String description,
+                                  Consumer<KeyboardService> action) {
+        ImageView button = new ImageView(getContext());
+        button.setImageResource(drawable);
+        button.setColorFilter(tint);
+        button.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        button.setPadding(dp(10), dp(10), dp(10), dp(10));
+        LayoutParams params = new LayoutParams(dp(45), dp(44));
+        params.setMargins(dp(2), 0, dp(2), 0);
+        button.setContentDescription(description);
+        if (baseColor != 0) button.setBackground(surface(rippleColor, baseColor));
+        if (actions != null) button.setOnClickListener(view -> action.accept(actions));
+        toolbar.addView(button, params);
+        return button;
+    }
+
+    private void setupDeleteKey(TextView key) {
+        key.setOnTouchListener((view, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    deleteDownX = event.getX();
+                    deleteRepeated = false;
+                    deleteSwipeHandled = false;
+                    deleteHandler.removeCallbacks(deleteRepeat);
+                    deleteHandler.postDelayed(deleteRepeat, 400);
+                    return false;
+                case MotionEvent.ACTION_MOVE:
+                    if (!deleteSwipeHandled && event.getX() < deleteDownX - dp(40)) {
+                        deleteSwipeHandled = true;
+                        deleteHandler.removeCallbacks(deleteRepeat);
+                        if (actions != null) actions.deleteSentence();
+                    }
+                    return deleteSwipeHandled;
+                case MotionEvent.ACTION_UP:
+                    deleteHandler.removeCallbacks(deleteRepeat);
+                    return deleteSwipeHandled || deleteRepeated;
+                case MotionEvent.ACTION_CANCEL:
+                    deleteHandler.removeCallbacks(deleteRepeat);
+                    return true;
+                default:
+                    return false;
+            }
+        });
     }
 
     private TextView tool(String text, String description, Consumer<KeyboardService> action) {

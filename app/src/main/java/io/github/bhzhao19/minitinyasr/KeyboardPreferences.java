@@ -47,6 +47,27 @@ final class KeyboardPreferences {
         return Math.round(screenHeight * percent / 100f);
     }
 
+    static int portraitScreenHeight(Context context) {
+        WindowManager windows = context.getSystemService(WindowManager.class);
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.graphics.Rect bounds = windows.getMaximumWindowMetrics().getBounds();
+            return Math.max(bounds.width(), bounds.height());
+        }
+        DisplayMetrics metrics = new DisplayMetrics();
+        windows.getDefaultDisplay().getRealMetrics(metrics);
+        return Math.max(metrics.widthPixels, metrics.heightPixels);
+    }
+
+    static int keyboardHeightPixels(Context context) {
+        int screenHeight = screenHeight(context);
+        boolean landscape = context.getResources().getConfiguration().orientation
+                == Configuration.ORIENTATION_LANDSCAPE;
+        if (!landscape) return heightPixels(screenHeight, height(context));
+        int fixed = Math.round(250 * context.getResources().getDisplayMetrics().density);
+        int cap = Math.round(screenHeight * 0.65f);
+        return Math.min(fixed, cap);
+    }
+
     static Locale locale(Context context) {
         LocaleList locales = context.getResources().getConfiguration().getLocales();
         if (Build.VERSION.SDK_INT >= 33) {

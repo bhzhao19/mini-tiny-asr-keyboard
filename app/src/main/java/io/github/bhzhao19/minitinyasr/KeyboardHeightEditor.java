@@ -40,7 +40,7 @@ final class KeyboardHeightEditor extends FrameLayout {
         super(context);
         this.onSave = onSave;
         strings = KeyboardPreferences.localized(context, locale);
-        screenHeight = Math.max(1, KeyboardPreferences.screenHeight(context));
+        screenHeight = Math.max(1, KeyboardPreferences.portraitScreenHeight(context));
         percent = KeyboardPreferences.height(context);
         low = pixels(KeyboardPreferences.MIN_HEIGHT);
         high = pixels(KeyboardPreferences.MAX_HEIGHT);

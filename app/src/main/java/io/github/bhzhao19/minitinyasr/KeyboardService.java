@@ -230,6 +230,66 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
         else if (!editor.deleteSurroundingTextInCodePoints(1, 0)) editor.deleteSurroundingText(1, 0);
     }
 
+    void deleteSentence() {
+        if (!editorVisible) return;
+        lastShiftTap = -1;
+        endVoice();
+        InputConnection editor = getCurrentInputConnection();
+        if (editor == null) return;
+        CharSequence selection = editor.getSelectedText(0);
+        if (selection != null && selection.length() > 0) {
+            editor.commitText("", 1);
+            return;
+        }
+        if (hasComposition()) {
+            pinyin.clear();
+            expanded = false;
+            refreshCandidates();
+            return;
+        }
+        CharSequence before = editor.getTextBeforeCursor(4096, 0);
+        if (before == null || before.length() == 0) return;
+        String text = before.toString();
+        int end = text.length();
+        while (end > 0 && Character.isWhitespace(text.charAt(end - 1))) end--;
+        int terminator = -1;
+        for (int i = end - 1; i >= 0; i--) {
+            if (isSentenceEnd(text.charAt(i))) {
+                terminator = i;
+                break;
+            }
+        }
+        int start;
+        if (terminator == end - 1) {
+            int previous = -1;
+            for (int i = terminator - 1; i >= 0; i--) {
+                if (isSentenceEnd(text.charAt(i))) {
+                    previous = i;
+                    break;
+                }
+            }
+            start = previous + 1;
+        } else {
+            start = terminator + 1;
+        }
+        int count = text.codePointCount(start, text.length());
+        if (count > 0 && !editor.deleteSurroundingTextInCodePoints(count, 0)) {
+            editor.deleteSurroundingText(count, 0);
+        }
+    }
+
+    private static boolean isSentenceEnd(char c) {
+        return c == '。' || c == '！' || c == '？' || c == '；'
+                || c == '.' || c == '!' || c == '?' || c == ';' || c == '\n';
+    }
+
+    void hideKeyboard() {
+        if (!editorVisible) return;
+        lastShiftTap = -1;
+        endVoice();
+        requestHideSelf(0);
+    }
+
     void enter() {
         if (!editorVisible) return;
         lastShiftTap = -1;
@@ -326,7 +386,7 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
     }
 
     private int keyboardHeight() {
-        return KeyboardPreferences.heightPixels(KeyboardPreferences.screenHeight(this), KeyboardPreferences.height(this));
+        return KeyboardPreferences.keyboardHeightPixels(this);
     }
 
     private boolean refreshKeyboardAppearance() {
