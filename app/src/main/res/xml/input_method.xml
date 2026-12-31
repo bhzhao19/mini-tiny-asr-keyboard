@@ -1,0 +1,5 @@
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="io.github.bhzhao19.minitinyasr.SettingsActivity">
+    <subtype android:label="@string/languages" android:imeSubtypeMode="keyboard"
+        android:languageTag="zh-Hans" android:isAsciiCapable="true" />
+</input-method>

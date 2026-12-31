@@ -1,0 +1,3 @@
+patch:
+  "simplifier/opencc_config": t2s.json
+  "translator/enable_user_dict": false

@@ -1,0 +1,31 @@
+Mini TinyASR Keyboard — Apache License 2.0 for original application code.
+See the accompanying notices for the third-party components.
+
+TinyASR code and models — Apache License 2.0
+https://github.com/dkaraush/tinyasr
+https://huggingface.co/TelegramMessenger/TinyASR
+The arm64 static library, JNI bridge and model files come from the local
+asr-test reference at commit 6ea1a6dae88044b5dac836d4516ad92657e095f6.
+The JNI bridge was adapted for the keyboard package and standard UTF-8 output.
+TinyASR's upstream README credits ESPnet's YODAS v3 dataset (CC BY 3.0).
+See the dataset card for the original per-source attribution.
+https://huggingface.co/datasets/espnet/yodas3
+https://creativecommons.org/licenses/by/3.0/
+
+Silero VAD — MIT License
+https://github.com/snakers4/silero-vad
+
+朙月拼音、八股文、基础配置和笔画反查 — LGPL-3.0
+https://github.com/rime/rime-luna-pinyin/tree/79aeae2
+https://github.com/rime/rime-essay/tree/e0519d0
+https://github.com/rime/rime-prelude/tree/dd84abe
+https://github.com/rime/rime-stroke/tree/65fdbbf
+The YAML files and essay.txt are supplied in source form in the APK.
+Application-specific patches are supplied under assets/rime-user/.
+
+OpenCC t2s dictionaries and configuration — Apache License 2.0
+https://github.com/BYVoid/OpenCC/tree/ver.1.1.7
+
+Full builds also bundle librime 1.10.0 — BSD 3-Clause
+https://github.com/rime/librime/tree/1.10.0
+The librime SDK's notices are included in assets/licenses/rime/.

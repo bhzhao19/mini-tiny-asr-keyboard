@@ -1,0 +1,34 @@
+name: Publish APK
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify APK checksum
+        working-directory: dist
+        run: sha256sum -c mini-tiny-asr-keyboard.apk.sha256
+      - name: Publish APK and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              dist/mini-tiny-asr-keyboard.apk dist/mini-tiny-asr-keyboard.apk.sha256
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
+          else
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --verify-tag --title "Mini TinyASR Keyboard $GITHUB_REF_NAME" \
+              --notes "Android arm64 APK containing librime 1.10.0, Luna Pinyin, and offline TinyASR models. APK signature, SHA-256, and absence of INTERNET permission verified. K90 device testing is pending." \
+              dist/mini-tiny-asr-keyboard.apk dist/mini-tiny-asr-keyboard.apk.sha256
+          fi
