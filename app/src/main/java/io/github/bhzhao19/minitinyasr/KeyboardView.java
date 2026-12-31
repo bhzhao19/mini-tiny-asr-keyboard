@@ -141,7 +141,7 @@ final class KeyboardView extends LinearLayout {
             @Override public View getView(int position, View reusable, ViewGroup parent) {
                 TextView cell = reusable instanceof TextView ? (TextView) reusable : label("", 20, textColor);
                 cell.setTextSize(20);
-                cell.setBackgroundResource(android.R.attr.selectableItemBackgroundBorderless);
+                cell.setBackground(borderlessBackground());
                 cell.setLayoutParams(new AbsListView.LayoutParams(-1, Math.max(1, keyRowHeight - dp(2))));
                 cell.setText(getItem(position));
                 return cell;
@@ -290,7 +290,7 @@ final class KeyboardView extends LinearLayout {
             candidates.add(value);
             TextView word = label(value, 20, textColor);
             word.setPadding(dp(11), 0, dp(11), 0);
-            word.setBackgroundResource(android.R.attr.selectableItemBackgroundBorderless);
+            word.setBackground(borderlessBackground());
             if (actions != null) word.setOnClickListener(view -> actions.chooseCandidate(index));
             strip.addView(word, new LayoutParams(-2, -1));
         }
@@ -392,6 +392,16 @@ final class KeyboardView extends LinearLayout {
         shape.setColor(base);
         shape.setCornerRadius(dp(8));
         return new RippleDrawable(ColorStateList.valueOf((ripple & 0xffffff) | 0x55000000), shape, null);
+    }
+
+    private android.graphics.drawable.Drawable borderlessBackground() {
+        TypedValue resolved = new TypedValue();
+        if (getContext().getTheme().resolveAttribute(
+                android.R.attr.selectableItemBackgroundBorderless, resolved, true)
+                && resolved.resourceId != 0) {
+            return getResources().getDrawable(resolved.resourceId, getContext().getTheme());
+        }
+        return null;
     }
 
     private int dp(float value) {

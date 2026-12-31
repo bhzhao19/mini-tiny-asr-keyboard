@@ -2,6 +2,8 @@ package io.github.bhzhao19.minitinyasr;
 
 import android.app.Activity;
 import android.content.Context;
+import android.util.TypedValue;
+import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -102,7 +104,7 @@ public final class SettingsActivity extends Activity {
         header.setMinimumHeight(dp(56));
         header.setFocusable(true);
         header.setClickable(true);
-        header.setBackgroundResource(android.R.attr.selectableItemBackground);
+        header.setBackground(selectableBackground());
 
         TextView titleView = new TextView(this);
         titleView.setText(title);
@@ -153,7 +155,7 @@ public final class SettingsActivity extends Activity {
         row.setMinimumHeight(dp(48));
         row.setFocusable(true);
         row.setClickable(true);
-        row.setBackgroundResource(android.R.attr.selectableItemBackground);
+        row.setBackground(selectableBackground());
 
         TextView labelView = new TextView(this);
         labelView.setText(label);
@@ -191,6 +193,15 @@ public final class SettingsActivity extends Activity {
             drawer.setVisibility(expand ? View.VISIBLE : View.GONE);
             chevron.setRotation(expand ? 180 : 0);
         }
+    }
+
+    private Drawable selectableBackground() {
+        TypedValue resolved = new TypedValue();
+        if (getTheme().resolveAttribute(android.R.attr.selectableItemBackground, resolved, true)
+                && resolved.resourceId != 0) {
+            return getResources().getDrawable(resolved.resourceId, getTheme());
+        }
+        return null;
     }
 
     private int dp(int value) {

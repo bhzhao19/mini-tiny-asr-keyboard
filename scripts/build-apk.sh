@@ -37,7 +37,7 @@ sed 's/<manifest /<manifest package="io.github.bhzhao19.minitinyasr" /' \
     "$src/AndroidManifest.xml" >"$work/AndroidManifest.xml"
 "$tools/aapt2" compile --dir "$src/res" -o "$work/res.zip"
 "$tools/aapt2" link -I "$android" --manifest "$work/AndroidManifest.xml" \
-    --min-sdk-version 26 --target-sdk-version 35 --version-code 3 --version-name 0.1.2 \
+    --min-sdk-version 26 --target-sdk-version 35 --version-code 4 --version-name 0.1.3 \
     --debug-mode --java "$work/gen" -A "$assets" -o "$work/unsigned.apk" "$work/res.zip"
 mapfile -d '' -t java_sources < <(find "$src/java" "$work/gen" -name '*.java' -print0)
 "$jdk/bin/javac" --release 17 -classpath "$android" -d "$work/classes" "${java_sources[@]}"
