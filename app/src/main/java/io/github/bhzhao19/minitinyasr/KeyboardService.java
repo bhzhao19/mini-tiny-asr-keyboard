@@ -235,15 +235,26 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
         lastShiftTap = -1;
         endVoice();
         if (hasComposition()) {
-            // Output the typed letters as plain (English) text instead of
-            // selecting the first candidate, then perform the enter action.
+            // Output only the typed letters as plain (English) text instead of
+            // selecting the first candidate or performing the enter action.
             String raw = rawLetters(pinyin.input());
             pinyin.clear();
             expanded = false;
             if (!raw.isEmpty()) commit(raw);
+            refreshCandidates();
+            return;
         }
         if (!sendDefaultEditorAction(true)) sendKeyChar('\n');
         refreshCandidates();
+    }
+
+    void showKeyboardPicker() {
+        if (!editorVisible) return;
+        lastShiftTap = -1;
+        endVoice();
+        android.view.inputmethod.InputMethodManager manager =
+                getSystemService(android.view.inputmethod.InputMethodManager.class);
+        if (manager != null) manager.showInputMethodPicker();
     }
 
     private static String rawLetters(String input) {

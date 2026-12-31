@@ -121,6 +121,7 @@ final class KeyboardView extends LinearLayout {
         toolbar.addView(center, new LayoutParams(0, -1, 1));
 
         expand = tool("⌄", text(R.string.expand_candidates), KeyboardService::toggleCandidates);
+        expand.setBackground(null);
         microphone = tool("🎙", text(R.string.voice_start), KeyboardService::microphone);
         cancel = tool("×", text(R.string.voice_cancel), KeyboardService::cancelMicrophone);
         addView(toolbar, new LayoutParams(-1, toolbarHeight));
@@ -141,7 +142,6 @@ final class KeyboardView extends LinearLayout {
             @Override public View getView(int position, View reusable, ViewGroup parent) {
                 TextView cell = reusable instanceof TextView ? (TextView) reusable : label("", 20, textColor);
                 cell.setTextSize(20);
-                cell.setBackground(borderlessBackground());
                 cell.setLayoutParams(new AbsListView.LayoutParams(-1, Math.max(1, keyRowHeight - dp(2))));
                 cell.setText(getItem(position));
                 return cell;
@@ -232,7 +232,11 @@ final class KeyboardView extends LinearLayout {
         String comma = chinese && !symbols ? "，" : ",";
         String period = chinese && !symbols ? "。" : ".";
         addKey(controls, comma, null, 0.85f, keyColor, service -> service.type(comma));
-        addKey(controls, text(R.string.space), text(R.string.space), 3.4f, keyColor, KeyboardService::space);
+        TextView spaceKey = addKey(controls, "", text(R.string.space), 3.4f, keyColor, KeyboardService::space);
+        spaceKey.setOnLongClickListener(view -> {
+            if (actions != null) actions.showKeyboardPicker();
+            return true;
+        });
         addKey(controls, period, null, 0.85f, keyColor, service -> service.type(period));
         addKey(controls, "↵", text(R.string.enter), 1.38f, accentColor, KeyboardService::enter);
         keys.addView(controls, new LayoutParams(-1, 0, 1));
@@ -290,7 +294,6 @@ final class KeyboardView extends LinearLayout {
             candidates.add(value);
             TextView word = label(value, 20, textColor);
             word.setPadding(dp(11), 0, dp(11), 0);
-            word.setBackground(borderlessBackground());
             if (actions != null) word.setOnClickListener(view -> actions.chooseCandidate(index));
             strip.addView(word, new LayoutParams(-2, -1));
         }
@@ -392,16 +395,6 @@ final class KeyboardView extends LinearLayout {
         shape.setColor(base);
         shape.setCornerRadius(dp(8));
         return new RippleDrawable(ColorStateList.valueOf((ripple & 0xffffff) | 0x55000000), shape, null);
-    }
-
-    private android.graphics.drawable.Drawable borderlessBackground() {
-        TypedValue resolved = new TypedValue();
-        if (getContext().getTheme().resolveAttribute(
-                android.R.attr.selectableItemBackgroundBorderless, resolved, true)
-                && resolved.resourceId != 0) {
-            return getResources().getDrawable(resolved.resourceId, getContext().getTheme());
-        }
-        return null;
     }
 
     private int dp(float value) {
