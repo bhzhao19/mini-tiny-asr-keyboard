@@ -2,12 +2,8 @@ name: Publish APK
 
 on:
   push:
-    branches:
-      - main
-    paths:
-      - .github/workflows/release.yml
     tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v*'
 
 permissions:
   contents: write
@@ -16,7 +12,7 @@ jobs:
   release:
     runs-on: ubuntu-latest
     env:
-      RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.1.0' }}
+      RELEASE_TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -36,6 +32,6 @@ jobs:
           else
             gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
               --verify-tag --title "Mini TinyASR Keyboard $RELEASE_TAG" \
-              --notes "Android arm64 APK containing librime 1.10.0, Luna Pinyin, and offline TinyASR models. APK signature, SHA-256, and absence of INTERNET permission verified. K90 device testing is pending." \
+              --notes-from-tag \
               dist/mini-tiny-asr-keyboard.apk dist/mini-tiny-asr-keyboard.apk.sha256
           fi

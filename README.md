@@ -2,7 +2,7 @@
 
 <img src="app/src/main/res/drawable-nodpi/project_icon.jpg" alt="Mini TinyASR Keyboard 图标" width="128" height="128">
 
-[下载 Android arm64 APK 和 SHA-256](https://github.com/bhzhao19/mini-tiny-asr-keyboard/releases/tag/v0.1.0)
+[下载 Android arm64 APK 和 SHA-256](https://github.com/bhzhao19/mini-tiny-asr-keyboard/releases/latest)
 
 独立的 Android 输入法，包名 `io.github.bhzhao19.minitinyasr`。底栏在 26 键全拼和英文直输之间切换。每次切进英文都从小写开始。英文 `Z` 左侧的 `⇧` 单击只大写下一个字母，250 毫秒内双击锁定大写，再点 `⇪` 解除锁定。`?123` 打开数字和符号。密码框暂时使用英文直输并隐藏候选和麦克风。
 
