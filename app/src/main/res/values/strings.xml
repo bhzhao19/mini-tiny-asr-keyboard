@@ -33,6 +33,8 @@
     <string name="voice_backlog">Voice processing is too slow. Try again.</string>
     <string name="voice_failed">Speech recognition failed. Try again.</string>
     <string name="microphone_permission_settings">Allow microphone access in Android app permissions</string>
+    <string name="settings_height">Keyboard height</string>
+    <string name="height_value">%1$d%%</string>
     <string name="height_summary">Keyboard height · %1$d%%</string>
     <string name="height_done">Done</string>
 </resources>

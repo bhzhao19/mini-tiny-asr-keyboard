@@ -81,7 +81,7 @@ final class KeyboardHeightEditor extends FrameLayout {
         preview = new KeyboardView(context, null, dark, locale, pixels(percent));
         boolean chinese = KeyboardPreferences.preferences(context).getBoolean("chinese", true);
         preview.showKeys(chinese, false, KeyboardService.Shift.OFF, false);
-        preview.showCandidates(false, "", "", false);
+        preview.showCandidates(false, "", false);
         preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         panel.addView(preview, new LinearLayout.LayoutParams(-1, -2));
         addView(panel, new LayoutParams(-1, -2, Gravity.BOTTOM));

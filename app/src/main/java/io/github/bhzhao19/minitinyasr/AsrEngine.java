@@ -56,7 +56,10 @@ final class AsrEngine {
     static final class Transcript {
         private final String separator;
         private final StringBuilder committed = new StringBuilder();
+        private final StringBuilder commitDelta = new StringBuilder();
         private String partial = "";
+        private boolean endOfTurn;
+        private boolean replaced;
 
         Transcript(String language) { separator = language.equals("zh") ? "" : " "; }
 
@@ -69,9 +72,13 @@ final class AsrEngine {
                 switch (event.optString("type")) {
                     case "replace":
                         committed.setLength(0);
+                        commitDelta.setLength(0);
+                        replaced = true;
                         // A replacement supplies the entire committed transcript.
                     case "commit":
+                        int before = committed.length();
                         append(committed, event.optJSONArray("words"));
+                        commitDelta.append(committed, before, committed.length());
                         partial = "";
                         changed = true;
                         break;
@@ -81,6 +88,9 @@ final class AsrEngine {
                         append(preview, event.optJSONArray("tail"));
                         partial = preview.toString();
                         changed = true;
+                        break;
+                    case "eou":
+                        if (event.optDouble("p", 0) > 0.5) endOfTurn = true;
                         break;
                 }
             }
@@ -98,6 +108,26 @@ final class AsrEngine {
                 text.append(value);
             }
         }
+
+        String consumeCommitDelta() {
+            String delta = commitDelta.toString();
+            commitDelta.setLength(0);
+            return delta;
+        }
+
+        boolean consumeEndOfTurn() {
+            boolean result = endOfTurn;
+            endOfTurn = false;
+            return result;
+        }
+
+        boolean consumeReplaced() {
+            boolean result = replaced;
+            replaced = false;
+            return result;
+        }
+
+        String partialText() { return clean(partial); }
 
         String finalText() { return clean(committed.toString()); }
 

@@ -32,6 +32,8 @@
     <string name="voice_backlog">语音处理速度不足，请重试</string>
     <string name="voice_failed">语音识别失败，请重试</string>
     <string name="microphone_permission_settings">请在系统应用权限中允许麦克风</string>
+    <string name="settings_height">键盘高度</string>
+    <string name="height_value">%1$d%%</string>
     <string name="height_summary">键盘高度 · %1$d%%</string>
     <string name="height_done">完成</string>
 </resources>

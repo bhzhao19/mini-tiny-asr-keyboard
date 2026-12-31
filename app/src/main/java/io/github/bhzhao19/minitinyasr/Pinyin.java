@@ -16,7 +16,7 @@ final class Pinyin {
 
     static synchronized Pinyin open(Context context) throws IOException {
         System.loadLibrary("minirime");
-        File root = new File(context.getNoBackupFilesDir(), "rime-1.10.0-data1");
+        File root = new File(context.getNoBackupFilesDir(), "rime-1.10.0-data2");
         File shared = new File(root, "shared");
         File user = new File(root, "user");
         Assets.extractTree(context.getAssets(), "rime", shared);
@@ -44,6 +44,10 @@ final class Pinyin {
         }
     }
 
+    String input() {
+        String text = nativeInput(session);
+        return text == null ? "" : text;
+    }
     void select(int index) { nativeSelect(session, index); }
     String takeCommit() { return nativeCommit(session); }
     String preedit() {

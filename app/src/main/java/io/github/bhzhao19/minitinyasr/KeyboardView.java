@@ -3,6 +3,7 @@ package io.github.bhzhao19.minitinyasr;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -49,6 +50,7 @@ final class KeyboardView extends LinearLayout {
     private final HorizontalScrollView scroller;
     private final TextView preedit;
     private final TextView caption;
+    private final HorizontalScrollView captionScroller;
     private final TextView expand;
     private final TextView microphone;
     private final TextView cancel;
@@ -92,17 +94,17 @@ final class KeyboardView extends LinearLayout {
         LinearLayout center = new LinearLayout(getContext());
         center.setOrientation(VERTICAL);
         center.setGravity(Gravity.CENTER_VERTICAL);
-        preedit = label("", 13, mutedColor);
+        preedit = label("", 14, mutedColor);
         preedit.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         preedit.setPadding(dp(8), 0, dp(4), 0);
-        center.addView(preedit, new LayoutParams(-1, dp(20)));
+        center.addView(preedit, new LayoutParams(-1, dp(18)));
 
         scroller = new HorizontalScrollView(getContext());
         scroller.setFillViewport(true);
         scroller.setHorizontalScrollBarEnabled(false);
         strip = row();
         scroller.addView(strip);
-        center.addView(scroller, new LayoutParams(-1, dp(33)));
+        center.addView(scroller, new LayoutParams(-1, dp(38)));
         scroller.setOnScrollChangeListener((view, x, y, oldX, oldY) -> {
             if (!expanded && x + scroller.getWidth() >= strip.getWidth() - dp(88)) requestMore();
         });
@@ -110,8 +112,12 @@ final class KeyboardView extends LinearLayout {
         caption = label("", 16, textColor);
         caption.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         caption.setPadding(dp(8), 0, dp(4), 0);
+        caption.setEllipsize(null);
         caption.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
-        center.addView(caption, new LayoutParams(-1, dp(48)));
+        captionScroller = new HorizontalScrollView(getContext());
+        captionScroller.setHorizontalScrollBarEnabled(false);
+        captionScroller.addView(caption, new HorizontalScrollView.LayoutParams(-2, -1));
+        center.addView(captionScroller, new LayoutParams(-1, dp(48)));
         toolbar.addView(center, new LayoutParams(0, -1, 1));
 
         expand = tool("⌄", text(R.string.expand_candidates), KeyboardService::toggleCandidates);
@@ -133,12 +139,15 @@ final class KeyboardView extends LinearLayout {
             @Override public String getItem(int position) { return candidates.get(position); }
             @Override public long getItemId(int position) { return position; }
             @Override public View getView(int position, View reusable, ViewGroup parent) {
-                TextView cell = reusable instanceof TextView ? (TextView) reusable : label("", 17, textColor);
+                TextView cell = reusable instanceof TextView ? (TextView) reusable : label("", 20, textColor);
+                cell.setTextSize(20);
+                cell.setBackgroundResource(android.R.attr.selectableItemBackgroundBorderless);
                 cell.setLayoutParams(new AbsListView.LayoutParams(-1, Math.max(1, keyRowHeight - dp(2))));
                 cell.setText(getItem(position));
                 return cell;
             }
         };
+        grid.setSelector(android.R.color.transparent);
         grid.setAdapter(gridAdapter);
         if (actions != null) grid.setOnItemClickListener((parent, view, position, id) -> actions.chooseCandidate(position));
         grid.setOnScrollListener(new AbsListView.OnScrollListener() {
@@ -205,8 +214,11 @@ final class KeyboardView extends LinearLayout {
                 boolean locked = shift == KeyboardService.Shift.LOCKED;
                 String description = text(locked ? R.string.caps_lock_off :
                         uppercase ? R.string.shift_cancel : R.string.shift_off);
-                addKey(bottomLetters, locked ? "⇪" : "⇧", description, 1.5f,
+                TextView shiftKey = addKey(bottomLetters, "⇧", description, 1.5f,
                         uppercase ? accentColor : controlColor, KeyboardService::tapShift);
+                if (locked) {
+                    shiftKey.getPaint().setFlags(Paint.UNDERLINE_TEXT_FLAG | shiftKey.getPaint().getFlags());
+                }
             }
             addCharacters(bottomLetters, "zxcvbnm", uppercase);
             addKey(bottomLetters, "⌫", text(R.string.backspace), 1.5f, controlColor, KeyboardService::delete);
@@ -243,21 +255,22 @@ final class KeyboardView extends LinearLayout {
         for (int i = 0; i < characters.length(); i++) {
             String letter = characters.substring(i, i + 1);
             String value = uppercase ? letter.toUpperCase(Locale.ROOT) : letter;
-            addKey(line, value, null, 1, keyColor, service -> service.type(letter));
+            TextView key = addKey(line, value, null, 1, keyColor, service -> service.type(letter));
+            key.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         }
     }
 
-    void showCandidates(boolean password, String pinyin, String status, boolean open) {
+    void showCandidates(boolean password, String status, boolean open) {
         more = false;
         candidates.clear();
         gridAdapter.notifyDataSetChanged();
         strip.removeAllViews();
         scroller.scrollTo(0, 0);
         grid.setSelection(0);
-        preedit.setText(pinyin.isEmpty() ? status : pinyin);
-        preedit.setVisibility(pinyin.isEmpty() && status.isEmpty() ? GONE : VISIBLE);
+        preedit.setText(status);
+        preedit.setVisibility(status.isEmpty() ? GONE : VISIBLE);
         scroller.setVisibility(VISIBLE);
-        caption.setVisibility(GONE);
+        captionScroller.setVisibility(GONE);
         expand.setVisibility(GONE);
         cancel.setVisibility(GONE);
         microphone.setVisibility(password ? GONE : VISIBLE);
@@ -275,9 +288,9 @@ final class KeyboardView extends LinearLayout {
             int index = first + i;
             String value = page[i];
             candidates.add(value);
-            TextView word = label(value, 17, textColor);
+            TextView word = label(value, 20, textColor);
             word.setPadding(dp(11), 0, dp(11), 0);
-            word.setBackground(surface(rippleColor, backgroundColor));
+            word.setBackgroundResource(android.R.attr.selectableItemBackgroundBorderless);
             if (actions != null) word.setOnClickListener(view -> actions.chooseCandidate(index));
             strip.addView(word, new LayoutParams(-2, -1));
         }
@@ -302,10 +315,11 @@ final class KeyboardView extends LinearLayout {
         preedit.setVisibility(GONE);
         scroller.setVisibility(GONE);
         expand.setVisibility(GONE);
-        caption.setVisibility(VISIBLE);
+        captionScroller.setVisibility(VISIBLE);
         Context voice = chinese ? chineseVoice : englishVoice;
         int status = finalizing ? R.string.voice_finalizing : R.string.voice_listening;
         caption.setText(text.isEmpty() ? voice.getString(status) : text);
+        scrollCaptionToEnd();
         cancel.setVisibility(VISIBLE);
         microphone.setText("■");
         microphone.setContentDescription(text(finalizing ? R.string.voice_finalizing : R.string.voice_stop));
@@ -315,6 +329,15 @@ final class KeyboardView extends LinearLayout {
     }
 
     String voiceText() { return transcript; }
+
+    private void scrollCaptionToEnd() {
+        captionScroller.post(() -> {
+            int target = Math.max(0, caption.getWidth() - captionScroller.getWidth());
+            int current = captionScroller.getScrollX();
+            if (target > current) captionScroller.smoothScrollTo(target, 0);
+            else if (target < current) captionScroller.scrollTo(target, 0);
+        });
+    }
 
     private void requestMore() {
         if (more && actions != null) post(() -> { if (more) actions.loadCandidates(); });
@@ -331,7 +354,7 @@ final class KeyboardView extends LinearLayout {
         return button;
     }
 
-    private void addKey(LinearLayout row, String text, String description,
+    private TextView addKey(LinearLayout row, String text, String description,
                         float weight, int color, Consumer<KeyboardService> action) {
         int size = text.length() > 1 ? 14 : 20;
         TextView key = label(text, size, textColor);
@@ -343,6 +366,7 @@ final class KeyboardView extends LinearLayout {
         int verticalMargin = keyVerticalMargin();
         cell.setMargins(dp(2), verticalMargin, dp(2), verticalMargin);
         row.addView(key, cell);
+        return key;
     }
 
     private LinearLayout row() {

@@ -23,7 +23,9 @@ import static io.github.bhzhao19.minitinyasr.VoiceProtocol.*;
 final class VoiceClient {
     interface Listener {
         void preview(String text);
-        void result(String text);
+        void segment(String text);
+        void turnEnded();
+        void result(String text, boolean replace);
         void error(int message);
     }
 
@@ -180,9 +182,15 @@ final class VoiceClient {
             case PREVIEW:
                 listener.preview(text);
                 break;
+            case COMMIT:
+                listener.segment(text);
+                break;
+            case TURN_END:
+                listener.turnEnded();
+                break;
             case RESULT:
                 active = null;
-                listener.result(text);
+                listener.result(text, reply.getData().getBoolean("replace", false));
                 break;
             case ERROR:
                 fail(active, reply.arg2);

@@ -4,9 +4,9 @@ import android.content.Context;
 import android.content.res.Configuration;
 
 enum KeyboardTheme {
+    SYSTEM("system", R.string.theme_system),
     LIGHT("light", R.string.theme_light),
-    DARK("dark", R.string.theme_dark),
-    SYSTEM("system", R.string.theme_system);
+    DARK("dark", R.string.theme_dark);
 
     private static final String KEY = "theme";
     private final String value;

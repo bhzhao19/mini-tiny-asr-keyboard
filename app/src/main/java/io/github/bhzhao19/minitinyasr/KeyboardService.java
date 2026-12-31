@@ -21,6 +21,7 @@ import java.util.concurrent.Executors;
 public final class KeyboardService extends InputMethodService implements VoiceClient.Listener {
     private static final int CANDIDATE_PAGE = 24;
     private static final long SHIFT_DOUBLE_TAP_MS = 250;
+    private static final long VOICE_SILENCE_MS = 2000;
 
     enum Shift { OFF, NEXT_LETTER, LOCKED }
 
@@ -44,6 +45,10 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
     private boolean moreCandidates;
     private InputConnection voiceEditor;
     private boolean finalizing;
+    private int voiceSent;
+    private final Runnable voiceSilenceTimeout = () -> {
+        if (editorVisible && voiceEditor != null && !finalizing) finishVoice();
+    };
 
     @Override public void onCreate() {
         super.onCreate();
@@ -155,6 +160,10 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
     }
 
     private void resetEditor() {
+        InputConnection editor = getCurrentInputConnection();
+        if (editor != null && !password) editor.finishComposingText();
+        cancelVoiceTimer();
+        voiceSent = 0;
         editorVisible = false;
         resetShift();
         voiceEditor = null;
@@ -225,8 +234,25 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
         if (!editorVisible) return;
         lastShiftTap = -1;
         endVoice();
-        if (!acceptPinyin() && !sendDefaultEditorAction(true)) sendKeyChar('\n');
+        if (hasComposition()) {
+            // Output the typed letters as plain (English) text instead of
+            // selecting the first candidate, then perform the enter action.
+            String raw = rawLetters(pinyin.input());
+            pinyin.clear();
+            expanded = false;
+            if (!raw.isEmpty()) commit(raw);
+        }
+        if (!sendDefaultEditorAction(true)) sendKeyChar('\n');
         refreshCandidates();
+    }
+
+    private static String rawLetters(String input) {
+        StringBuilder letters = new StringBuilder();
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            if (c != '\'' && c != ' ') letters.append(c);
+        }
+        return letters.toString();
     }
 
     void changeLanguage() {
@@ -353,9 +379,20 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
             if (deploying) status = keyboard.text(R.string.pinyin_loading);
             if (rimeFailed) status = keyboard.text(R.string.pinyin_unavailable);
         }
+        // Show the typed letters in the editor's own composing region (like
+        // Gboard) instead of in the candidate strip.
+        InputConnection editor = getCurrentInputConnection();
+        if (editor != null && !password) {
+            if (!composition.isEmpty()) {
+                String raw = rawLetters(pinyin.input());
+                editor.setComposingText(raw.isEmpty() ? composition : raw, 1);
+            } else {
+                editor.finishComposingText();
+            }
+        }
         candidateCount = 0;
         moreCandidates = !composition.isEmpty();
-        keyboard.showCandidates(password, composition, status, expanded);
+        keyboard.showCandidates(password, status, expanded);
         loadCandidates();
     }
 
@@ -378,9 +415,7 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
         if (!editorVisible || password || finalizing) return;
         lastShiftTap = -1;
         if (voiceEditor != null) {
-            finalizing = true;
-            keyboard.showVoice(keyboard.voiceText(), true, chinese());
-            voice.stop();
+            finishVoice();
             return;
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -392,18 +427,45 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
         if (editor == null) return;
         acceptPinyin();
         clearPinyin();
+        cancelVoiceTimer();
+        voiceSent = 0;
         voiceEditor = editor;
         keyboard.showVoice("", false, chinese());
         voice.start(chinese() ? "zh" : "en");
     }
 
+    private void finishVoice() {
+        if (voiceEditor == null || finalizing) return;
+        cancelVoiceTimer();
+        finalizing = true;
+        keyboard.showVoice(keyboard.voiceText(), true, chinese());
+        voice.stop();
+    }
+
+    private void scheduleVoiceSilence() {
+        main.removeCallbacks(voiceSilenceTimeout);
+        if (!finalizing) main.postDelayed(voiceSilenceTimeout, VOICE_SILENCE_MS);
+    }
+
+    private void cancelVoiceTimer() {
+        main.removeCallbacks(voiceSilenceTimeout);
+    }
+
     void cancelMicrophone() {
         lastShiftTap = -1;
+        if (voiceEditor != null && voiceSent > 0) {
+            InputConnection editor = getCurrentInputConnection();
+            if (editor != null && editor == voiceEditor) {
+                editor.deleteSurroundingTextInCodePoints(voiceSent, 0);
+            }
+        }
         endVoice();
     }
 
     private void endVoice() {
         if (voiceEditor == null) return;
+        cancelVoiceTimer();
+        voiceSent = 0;
         voiceEditor = null;
         finalizing = false;
         voice.cancel();
@@ -411,23 +473,52 @@ public final class KeyboardService extends InputMethodService implements VoiceCl
     }
 
     @Override public void preview(String text) {
-        if (editorVisible && voiceEditor != null) keyboard.showVoice(text, finalizing, chinese());
+        if (!editorVisible || voiceEditor == null) return;
+        keyboard.showVoice(text, finalizing, chinese());
+        if (!finalizing && (voiceSent > 0 || !text.isEmpty())) scheduleVoiceSilence();
     }
 
-    @Override public void result(String text) {
+    @Override public void segment(String text) {
+        if (!editorVisible || voiceEditor == null || finalizing || text.isEmpty()) return;
+        InputConnection editor = getCurrentInputConnection();
+        if (editor == null || editor != voiceEditor) return;
+        editor.commitText(text, 1);
+        voiceSent += text.codePointCount(0, text.length());
+        scheduleVoiceSilence();
+    }
+
+    @Override public void turnEnded() {
+        if (!editorVisible || voiceEditor == null || finalizing) return;
+        if (voiceSent > 0 || !keyboard.voiceText().isEmpty()) finishVoice();
+    }
+
+    @Override public void result(String text, boolean replace) {
         InputConnection editor = voiceEditor;
         if (editor == null) return;
+        cancelVoiceTimer();
+        int sent = voiceSent;
+        voiceSent = 0;
         voiceEditor = null;
         finalizing = false;
         if (editorVisible && isInputViewShown() && !password && editor == getCurrentInputConnection()) {
-            if (!text.isEmpty()) editor.commitText(text, 1);
-            else showMessage(R.string.voice_no_speech);
+            if (replace) {
+                if (sent > 0) editor.deleteSurroundingTextInCodePoints(sent, 0);
+                if (!text.isEmpty()) editor.commitText(text, 1);
+            } else if (!text.isEmpty()) {
+                int total = text.codePointCount(0, text.length());
+                if (total > sent) editor.commitText(text.substring(text.offsetByCodePoints(0, sent)), 1);
+                else if (sent == 0) editor.commitText(text, 1);
+            } else if (sent == 0) {
+                showMessage(R.string.voice_no_speech);
+            }
         }
         refreshCandidates();
     }
 
     @Override public void error(int message) {
         if (voiceEditor == null) return;
+        cancelVoiceTimer();
+        voiceSent = 0;
         voiceEditor = null;
         finalizing = false;
         refreshCandidates();

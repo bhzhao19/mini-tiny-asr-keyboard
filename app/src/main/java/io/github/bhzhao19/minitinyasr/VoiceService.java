@@ -115,15 +115,23 @@ public final class VoiceService extends Service {
                 if (round.cancelled) return;
                 if (audio == END) {
                     transcript.accept(engine.finish(session));
-                    main.post(() -> deliver(round, RESULT, transcript.finalText()));
+                    boolean replaced = transcript.consumeReplaced();
+                    transcript.consumeCommitDelta();
+                    main.post(() -> deliverResult(round, transcript.finalText(), replaced));
                     return;
                 }
-                if (transcript.accept(engine.push(session, audio))) {
-                    String text = transcript.preview();
-                    if (!text.equals(previous)) {
-                        previous = text;
-                        main.post(() -> deliver(round, PREVIEW, text));
-                    }
+                transcript.accept(engine.push(session, audio));
+                String delta = transcript.consumeCommitDelta();
+                if (!delta.isEmpty()) {
+                    main.post(() -> deliver(round, COMMIT, delta));
+                }
+                String partial = transcript.partialText();
+                if (!partial.equals(previous)) {
+                    previous = partial;
+                    main.post(() -> deliver(round, PREVIEW, partial));
+                }
+                if (transcript.consumeEndOfTurn()) {
+                    main.post(() -> deliver(round, TURN_END, ""));
                 }
             }
         } catch (Exception | LinkageError error) {
@@ -146,9 +154,18 @@ public final class VoiceService extends Service {
         deliver(round, Message.obtain(null, ERROR, round.id, error));
     }
 
+    private void deliverResult(Round round, String text, boolean replaced) {
+        Message message = Message.obtain(null, RESULT, round.id, 0);
+        Bundle data = new Bundle();
+        data.putString("text", text);
+        data.putBoolean("replace", replaced);
+        message.setData(data);
+        deliver(round, message);
+    }
+
     private void deliver(Round round, Message message) {
         if (active != round) return;
-        if (message.what != PREVIEW) cancel();
+        if (message.what == RESULT || message.what == ERROR) cancel();
         try {
             round.reply.send(message);
         } catch (RemoteException error) {
